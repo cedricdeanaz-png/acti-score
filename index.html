@@ -444,6 +444,11 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
     <div class="stack">
       <div class="card">
         <h3>Le profil utilisé pour le calcul</h3>
+        <div class="form-group">
+          <label for="sel-fictif">Profil fictif <span class="opt">(au choix, pour ne rien saisir de personnel)</span></label>
+          <select id="sel-fictif" onchange="pickFictif(this.value)"><option value="">Je remplis mon profil moi-même</option></select>
+          <p class="small muted" id="fictif-gout" style="margin-top:6px" hidden></p>
+        </div>
         <div class="f3">
           <div class="form-group"><label for="sel-age">Âge</label><select id="sel-age" onchange="calcBMR()"><option value="">Choisir</option></select></div>
           <div class="form-group"><label for="sel-taille">Taille</label><select id="sel-taille" onchange="calcBMR()"><option value="">Choisir</option></select></div>
@@ -476,8 +481,8 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
         <p class="small" style="margin-top:10px" id="profil-hint">Choisis l'âge, la taille, le poids et le sexe pour voir le résultat.</p>
       </div>
       <div class="info-box">
-        La dépense métabolique est calculée selon l'<strong>équation de Mifflin-St Jeor</strong>, réputée très fiable.
-        Elle tient compte de l'âge, de la taille, du poids et du sexe.
+        La dépense métabolique est calculée avec l'<strong>équation de Schofield</strong> (OMS) jusqu'à 17 ans, qui tient compte de l'âge, du poids et du sexe,
+        et avec l'<strong>équation de Mifflin-St Jeor</strong> à partir de 18 ans, qui tient compte aussi de la taille.
       </div>
     </div>
   </div>
@@ -1539,6 +1544,18 @@ const ACT_PERSO = {
   "Promenade à vélo":["🚴","mod"], "Yoga":["🧘","mod"]
 };
 
+/* Profils fictifs du mode personnel (fiche « Récap C2 et C3 personnages fictifs », GT 5) */
+const PROFILS_FICTIFS = [
+  { id:"C2-01", cycle:"Cycle 2", nom:"Lina",  age:7,  sexe:"F", taille:122, poids:24 },
+  { id:"C2-02", cycle:"Cycle 2", nom:"Karim", age:8,  sexe:"M", taille:129, poids:27 },
+  { id:"C2-03", cycle:"Cycle 2", nom:"Maya",  age:6,  sexe:"F", taille:116, poids:21 },
+  { id:"C2-04", cycle:"Cycle 2", nom:"Adam",  age:8,  sexe:"M", taille:131, poids:29 },
+  { id:"C3-01", cycle:"Cycle 3", nom:"Inès",  age:10, sexe:"F", taille:140, poids:34, gout:"J'aime jouer au football." },
+  { id:"C3-02", cycle:"Cycle 3", nom:"Léo",   age:10, sexe:"M", taille:142, poids:36, gout:"J'aime les jeux de société." },
+  { id:"C3-03", cycle:"Cycle 3", nom:"Sami",  age:11, sexe:"M", taille:149, poids:40, gout:"J'aime faire du vélo." },
+  { id:"C3-04", cycle:"Cycle 3", nom:"Nour",  age:9,  sexe:"F", taille:135, poids:31, gout:"J'aime danser." }
+];
+
 const PERSONNAGES = [
   { id:"lucas", nom:"Lucas", sexe:"M", age:14, taille:163, poids:50, profil:"Très actif",
     accroche:"Football, basket, natation, course : il fait du sport presque tous les jours.",
@@ -1556,25 +1573,25 @@ const PERSONNAGES = [
     accroche:"Un peu de marche de temps en temps, pas de sport dans la semaine.",
     conclusion:"Mathis dépense relativement peu d'énergie et ses apports sont importants par rapport à son niveau d'activité.",
     semaine:{
-      Lundi:   { acts:"Marche 30",          repas:["pac jus","burger frites","pizza*3 yao"] },
-      Mardi:   { acts:"",                   repas:["pain*2 pat*2 lait","pates from*2","sand chips*2 comp"] },
-      Mercredi:{ acts:"Vélo tranquille 30", repas:["cer*2 lait*2","nug*2 pdt leg","croq*2 yao"] },
+      Lundi:   { acts:"Marche 30",          repas:["pac jus","burger frites chips","pizza*3 yao"] },
+      Mardi:   { acts:"",                   repas:["pain*2 pat*2 lait","pates from*2","sand chips*2 comp dl"] },
+      Mercredi:{ acts:"Vélo tranquille 30", repas:["cer*2 lait*2 jus","nug*2 pdt leg","croq*2 yao"] },
       Jeudi:   { acts:"Marche 30",          repas:["brio*2 choc","pizza*3 sal","pates from*2 fruit"] },
-      Vendredi:{ acts:"",                   repas:["pain*3 beurre*2 conf*2","burger frites","quiche pain*2 yao"] },
+      Vendredi:{ acts:"",                   repas:["pain*3 beurre*2 conf*2 brio","burger frites","quiche pain*2 yao"] },
       Samedi:  { acts:"Promenade 30",       repas:["panc*2 jus","sand chips*2","pizza*3 dl"] },
-      Dimanche:{ acts:"Marche 30",          repas:["cer*2 lait*2","poulet pdt*2","pates from*2 fruit"] }
+      Dimanche:{ acts:"Marche 30",          repas:["cer*2 lait*2","poulet pdt*2","pates from*2 fruit pain"] }
     } },
   { id:"hugo", nom:"Hugo", sexe:"M", age:14, taille:163, poids:50, profil:"Modérément actif",
     accroche:"Il se déplace à pied ou à vélo et joue au foot ou au basket certains jours.",
     conclusion:"Hugo présente une bonne correspondance entre ses dépenses énergétiques et ses apports alimentaires.",
     semaine:{
-      Lundi:   { acts:"Marche 30, Football 30", repas:["pain*3 beurre*2 lait","poulet riz leg","omel*2 sal pain*2"] },
-      Mardi:   { acts:"Vélo 30",                repas:["cer yao fruit","poisson pdt*2 leg","pates jamb sal"] },
-      Mercredi:{ acts:"Basketball 30",          repas:["pain*3 lait","riz*2 poulet leg","soupe from*2 pain*3"] },
-      Jeudi:   { acts:"Marche 30",              repas:["pain*3 conf*2 yao","pates thon leg","poisson riz fruit"] },
-      Vendredi:{ acts:"Vélo 30, Marche 30",     repas:["cer*2 lait","poulet sem leg","omel*2 pdt*2"] },
-      Samedi:  { acts:"Randonnée 60",           repas:["pain*3 from*2 fruit","sand*2","poisson riz*2 leg"] },
-      Dimanche:{ acts:"Promenade 30",           repas:["pain*2 yao fruit","poulet pdt*2 leg","soupe pain*3 from*2"] }
+      Lundi:   { acts:"Marche 30, Football 30", repas:["pain*3 beurre*2 lait","poulet riz leg","omel*2 sal pain*2 fruit"] },
+      Mardi:   { acts:"Vélo 30",                repas:["cer yao fruit pain","poisson pdt*2 leg","pates jamb sal fruit"] },
+      Mercredi:{ acts:"Basketball 30",          repas:["pain*3 lait","riz*2 poulet leg","soupe from*2 pain*3 yao"] },
+      Jeudi:   { acts:"Marche 30",              repas:["pain*3 conf*2 yao pain","pates thon leg","poisson riz fruit fruit"] },
+      Vendredi:{ acts:"Vélo 30, Marche 30",     repas:["cer*2 lait","poulet sem leg","omel*2 pdt*2 yao"] },
+      Samedi:  { acts:"Randonnée 60",           repas:["pain*3 from*2 fruit","sand*2","poisson riz*2 leg fruit"] },
+      Dimanche:{ acts:"Promenade 30",           repas:["pain*2 yao fruit","poulet pdt*2 leg","soupe pain*3 from*2 yao"] }
     } },
   { id:"emma", nom:"Emma", sexe:"F", age:14, taille:160, poids:49, profil:"Très active",
     accroche:"Danse, natation, course : elle s'entraîne presque tous les jours.",
@@ -1592,25 +1609,25 @@ const PERSONNAGES = [
     accroche:"Quelques promenades dans la semaine, pas de sport.",
     conclusion:"Chloé a des dépenses énergétiques relativement faibles et des apports importants par rapport à son activité.",
     semaine:{
-      Lundi:   { acts:"Marche 30",          repas:["pac lait","pates from*2","pizza*2 yao"] },
+      Lundi:   { acts:"Marche 30",          repas:["pac lait","pates from*2 chips","pizza*2 yao"] },
       Mardi:   { acts:"",                   repas:["pain*2 pat jus","burger frites","quiche dl"] },
-      Mercredi:{ acts:"Promenade 30",       repas:["cer*2 lait","nug*2 pdt*2","pates from comp"] },
+      Mercredi:{ acts:"Promenade 30",       repas:["cer*2 lait jus","nug*2 pdt*2","pates from comp"] },
       Jeudi:   { acts:"",                   repas:["brio*2 choc","pizza*2 sal","sand chips*2 yao"] },
-      Vendredi:{ acts:"Marche 30",          repas:["pain*2 conf lait","pates from*2","croq*2 fruit"] },
+      Vendredi:{ acts:"Marche 30",          repas:["pain*2 conf lait","pates from*2","croq*2 fruit dl"] },
       Samedi:  { acts:"Vélo tranquille 30", repas:["panc*2 jus","burger frites","pizza*2 dl"] },
-      Dimanche:{ acts:"",                   repas:["cer lait","poulet pdt*2","pates from*2 fruit"] }
+      Dimanche:{ acts:"",                   repas:["cer lait brio","poulet pdt*2","pates from*2 fruit"] }
     } },
   { id:"lea", nom:"Léa", sexe:"F", age:14, taille:160, poids:49, profil:"Modérément active",
     accroche:"Elle marche, fait du vélo et un peu de danse ou de yoga.",
     conclusion:"Léa présente une correspondance relativement cohérente entre ses apports et ses dépenses.",
     semaine:{
-      Lundi:   { acts:"Marche 30, Vélo 30",       repas:["pain*3 beurre*2 lait","poulet riz leg","omel sal pain*2"] },
-      Mardi:   { acts:"Danse 30",                 repas:["cer yao fruit","poisson pdt leg","pates thon leg"] },
-      Mercredi:{ acts:"Marche 30",                repas:["pain*2 lait","riz poulet leg","soupe from*2 pain*2"] },
-      Jeudi:   { acts:"Vélo 30",                  repas:["pain*2 conf yao","pates leg steak","poisson riz fruit"] },
-      Vendredi:{ acts:"Marche 30, Yoga 30",       repas:["cer*2 lait","poulet sem leg","omel pdt*2"] },
-      Samedi:  { acts:"Promenade à vélo 60",      repas:["pain*3 from fruit","sand","poisson riz leg"] },
-      Dimanche:{ acts:"Marche 30",                repas:["pain*3 yao","poulet pdt*2 leg","soupe pain*2 from*2"] }
+      Lundi:   { acts:"Marche 30, Vélo 30",       repas:["pain*3 beurre*2 lait","poulet riz leg comp","omel sal pain*2 fruit"] },
+      Mardi:   { acts:"Danse 30",                 repas:["cer yao fruit","poisson pdt leg","pates thon leg fruit"] },
+      Mercredi:{ acts:"Marche 30",                repas:["pain*2 lait pain","riz poulet leg","soupe from*2 pain*2 yao"] },
+      Jeudi:   { acts:"Vélo 30",                  repas:["pain*2 conf yao","pates leg steak","poisson riz fruit fruit"] },
+      Vendredi:{ acts:"Marche 30, Yoga 30",       repas:["cer*2 lait pain","poulet sem leg","omel pdt*2 yao"] },
+      Samedi:  { acts:"Promenade à vélo 60",      repas:["pain*3 from fruit","sand fruit","poisson riz leg fruit"] },
+      Dimanche:{ acts:"Marche 30",                repas:["pain*3 yao","poulet pdt*2 leg","soupe pain*2 from*2 yao"] }
     } }
 ];
 
@@ -1636,9 +1653,19 @@ function buildCharWeek(p) {
   });
   return days;
 }
+/* Dépense au repos : équation de Schofield (OMS/FAO 1985) avant 18 ans,
+   équation de Mifflin-St Jeor à partir de 18 ans. Sexe « N » : moyenne des deux. */
 function bmrOf(pr) {
-  const m = 10*pr.poids + 6.25*pr.taille - 5*pr.age + 5, f = 10*pr.poids + 6.25*pr.taille - 5*pr.age - 161;
-  const b = pr.sexe === "M" ? m : pr.sexe === "F" ? f : Math.round((m + f) / 2);
+  let m, f;
+  if (pr.age < 18) {
+    const w = pr.poids;
+    if (pr.age < 3)       { m = 59.512*w - 30.4;  f = 58.317*w - 31.1; }
+    else if (pr.age < 10) { m = 22.706*w + 504.3; f = 20.315*w + 485.9; }
+    else                  { m = 17.686*w + 658.2; f = 13.384*w + 692.6; }
+  } else {
+    m = 10*pr.poids + 6.25*pr.taille - 5*pr.age + 5; f = 10*pr.poids + 6.25*pr.taille - 5*pr.age - 161;
+  }
+  const b = pr.sexe === "M" ? m : pr.sexe === "F" ? f : (m + f) / 2;
   return { d: Math.round(b), h: Math.round(b / 24) };
 }
 function dayTotals(day, bmr) {
@@ -1844,19 +1871,41 @@ function filterEtablissements() { S.zone = el("sel-zone").value; S.etab = ""; sa
 function saveEtab() { S.etab = el("sel-etab").value; save(); }
 
 /* ════════════════════════════════
-   PROFIL (mode personnel) : équation de Mifflin-St Jeor
+   PROFIL (mode personnel) : Schofield avant 18 ans, Mifflin-St Jeor ensuite
 ════════════════════════════════ */
 function initProfileSelects() {
   const age = el("sel-age"), tai = el("sel-taille"), poi = el("sel-poids");
   for (let a = 3; a <= 75; a++) age.add(new Option(a + " ans", a));
-  for (let t = 120; t <= 210; t++) tai.add(new Option(t + " cm", t));
-  for (let p = 25; p <= 130; p++) poi.add(new Option(p + " kg", p));
+  for (let t = 100; t <= 210; t++) tai.add(new Option(t + " cm", t));
+  for (let p = 15; p <= 130; p++) poi.add(new Option(p + " kg", p));
+  const fx = el("sel-fictif");
+  ["Cycle 2", "Cycle 3"].forEach(c => {
+    const g = document.createElement("optgroup"); g.label = c;
+    PROFILS_FICTIFS.filter(p => p.cycle === c).forEach(p => g.appendChild(new Option(p.nom + ", " + p.age + " ans", p.id)));
+    fx.appendChild(g);
+  });
   const pr = S.perso.profile;
+  if (S.perso.fictif) { fx.value = S.perso.fictif; showGout(); }
   if (pr.age) age.value = pr.age; if (pr.taille) tai.value = pr.taille; if (pr.poids) poi.value = pr.poids; if (pr.sexe) el("sel-sexe").value = pr.sexe;
   el("inp-pseudo").value = S.pseudo || ""; el("gs-url").value = S.gsUrl || "";
   showBMR();
 }
+function pickFictif(id) {
+  const p = PROFILS_FICTIFS.find(x => x.id === id);
+  S.perso.fictif = p ? id : "";
+  if (p) {
+    el("sel-age").value = p.age; el("sel-taille").value = p.taille; el("sel-poids").value = p.poids; el("sel-sexe").value = p.sexe;
+    S.perso.profile = { age: p.age, taille: p.taille, poids: p.poids, sexe: p.sexe };
+  }
+  showGout(); save(); showBMR();
+}
+function showGout() {
+  const p = PROFILS_FICTIFS.find(x => x.id === S.perso.fictif), g = el("fictif-gout");
+  g.hidden = !p;
+  if (p) g.textContent = "Tu joues avec le profil de " + p.nom + " (personnage fictif)." + (p.gout ? " " + p.gout : "");
+}
 function calcBMR() {
+  if (S.perso.fictif) { S.perso.fictif = ""; el("sel-fictif").value = ""; showGout(); }
   S.perso.profile = { age: +el("sel-age").value || null, taille: +el("sel-taille").value || null, poids: +el("sel-poids").value || null, sexe: el("sel-sexe").value || null };
   save(); showBMR();
 }
