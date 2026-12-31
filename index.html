@@ -39,6 +39,8 @@ header.top { position: sticky; top: 0; z-index: 200; background: var(--head-bg);
 .modebox { display: none; align-items: center; gap: 8px 10px; flex: 1 1 auto; min-width: 0; }
 body[data-mode="perso"] .modebox, body[data-mode="role"] .modebox { display: flex; }
 .modechip { font-family: var(--display); font-weight: 800; font-size: 1rem; letter-spacing: .05em; text-transform: uppercase; background: #fff; color: var(--mode-dk); border-radius: 999px; padding: 4px 14px; white-space: nowrap; }
+.lbl-code { font-weight: 800; }
+.code-val { font-weight: 800; font-size: 1.5rem; margin: 4px 0; }
 .who { font-weight: 800; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 #char-switch { width: auto; max-width: 100%; min-width: 0; flex: 0 1 auto; min-height: 36px; padding: 5px 34px 5px 12px; font-weight: 800; font-size: .95rem; border: 2px solid rgba(255,255,255,.6); background-color: rgba(255,255,255,.14); color: #fff;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ffffff' stroke-width='2' fill='none'/%3E%3C/svg%3E"); }
@@ -394,7 +396,7 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
       <ol>
         <li><strong>Ce qui est envoyé (personnages et profils fictifs) :</strong> la date, la zone, le personnage ou le profil fictif choisi, le bilan de la semaine (apports, dépenses, minutes d'activité, niveau).</li>
         <li><strong>Ce qui n'est jamais envoyé :</strong> le pseudo, les réponses écrites, le détail des repas, l'âge, le poids et la taille.</li>
-        <li id="info-eleve"><strong>Profil saisi par l'élève :</strong> aucun envoi n'est possible, tout reste sur son appareil.</li>
+        <li id="info-eleve"><strong>Profil saisi par l'élève :</strong> il peut jouer librement, mais aucun envoi n'est possible pour l'instant. Si l'envoi est ouvert, seule l'activité physique déclarée partira (minutes modérées et intenses, jours remplis), avec le mois, la zone, la tranche d'âge et un code tiré au hasard. L'équilibre énergétique reste personnel.</li>
       </ol>
     </div>
   </details>
@@ -402,7 +404,13 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
 
 <!-- BLOC IDENTITÉ (déplacé dans Profil ou Personnage selon le mode) -->
 <div id="ident-block">
-  <div class="form-group">
+  <div class="form-group" id="code-group" hidden>
+    <span class="lbl-code">Ton code</span>
+    <p class="code-val" id="code-val"></p>
+    <p class="small muted">Tiré au hasard par l'application : pas besoin de nom, de prénom ni de pseudo. Note-le si tu veux retrouver ta fiche.</p>
+    <button class="btn btn-outline" type="button" id="btn-nouvel-eleve" onclick="nouvelEleve()" style="margin-top:10px">Un autre élève prend cet appareil</button>
+  </div>
+  <div class="form-group" id="pseudo-group">
     <label for="inp-pseudo">Pseudo <span class="opt">(sans ton nom ni ton prénom ; il reste sur cet appareil)</span></label>
     <input type="text" id="inp-pseudo" placeholder="Exemple : Aigle42" oninput="savePseudo()" maxlength="30" autocomplete="off">
   </div>
@@ -1668,7 +1676,7 @@ const emptyDays = () => { const o = {}; DAYS.forEach(d => o[d] = { acts: [], foo
 const CHAR = {}; PERSONNAGES.forEach(p => CHAR[p.id] = p);
 
 let S = {
-  mode: null, pseudo: "", zone: "", sent: {},
+  mode: null, pseudo: "", code: "", zone: "", sent: {},
   perso: { profile: { age: null, taille: null, poids: null, sexe: null }, days: emptyDays(), day: "Lundi", rep: ["", "", ""] },
   role: { id: null, chars: {} }
 };
@@ -1717,7 +1725,7 @@ function cx() {
   }
   if (S.mode === "perso") {
     const pr = S.perso.profile, ok = pr.age && pr.taille && pr.poids && pr.sexe;
-    return { kind: "perso", st: S.perso, bmr: ok ? bmrOf(pr) : null, name: S.pseudo };
+    return { kind: "perso", st: S.perso, bmr: ok ? bmrOf(pr) : null, name: S.code };
   }
   return null;
 }
@@ -1771,7 +1779,10 @@ function applyMode() {
       PERSONNAGES.map(p => '<option value="' + p.id + '">' + p.nom + ", " + p.profil.toLowerCase() + "</option>").join("");
     sw.value = S.role.id || "";
   }
-  who.textContent = S.pseudo || "";
+  if (S.mode === "perso" && !S.code) { S.code = nouveauCode(); save(); }
+  who.textContent = S.code || "";
+  el("code-val").textContent = S.code || "";
+  el("code-group").hidden = S.mode !== "perso"; el("pseudo-group").hidden = S.mode === "perso";
   el(S.mode === "role" ? "ident-slot-role" : "ident-slot-perso").appendChild(el("ident-block"));
   renderDoors();
   markTab();
@@ -1826,9 +1837,19 @@ function renderStepNavs() {
 }
 
 /* ════════════════════════════════
-   IDENTITÉ : pseudo, zone, établissement
+   IDENTITÉ : code (mode personnel), pseudo (mode personnages), zone
 ════════════════════════════════ */
-function savePseudo() { S.pseudo = el("inp-pseudo").value.trim(); save(); el("who").textContent = S.pseudo; syncHead(); }
+function savePseudo() { S.pseudo = el("inp-pseudo").value.trim(); save(); }
+/* Code tiré au hasard : il distingue les lignes sans rien dire de l'élève */
+function nouveauCode() { return "Élève " + (100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000); }
+function nouvelEleve() {
+  ask("Un autre élève prend cet appareil ?", "Le profil, la semaine et les réponses du mode personnel seront effacés, et un nouveau code sera tiré au hasard.", "Effacer et changer de code", () => {
+    S.perso = { profile: { age: null, taille: null, poids: null, sexe: null }, days: emptyDays(), day: "Lundi", rep: ["", "", ""] };
+    S.code = nouveauCode(); save();
+    ["sel-age", "sel-taille", "sel-poids", "sel-sexe", "sel-fictif"].forEach(i => { el(i).value = ""; });
+    showGout(); showBMR(); applyMode(); toast("Nouveau code : " + S.code);
+  });
+}
 function initZoneDropdown() {
   const sel = el("sel-zone");
   AEFE_ZONES.forEach(z => sel.add(new Option(z.nom, z.id)));
@@ -2110,7 +2131,7 @@ function renderRecap() {
   const role = c.kind === "role", bmr = c.bmr || { d: 0, h: 0 }, w = weekTotals(c.st.days, bmr);
   el("recap-title").textContent = role ? "Bilan de la semaine " + de(c.p.nom) : "Bilan de ma semaine";
   el("idrow").innerHTML = (role ? '<span class="pill">Personnage : ' + c.p.nom + ", " + c.p.age + " ans, " + c.p.profil.toLowerCase() + "</span>" : '<span class="pill">Mode personnel</span>') +
-    (S.pseudo ? '<span class="pill alt">' + esc(S.pseudo) + "</span>" : "");
+    ((role ? S.pseudo : S.code) ? '<span class="pill alt">' + esc(role ? S.pseudo : S.code) + "</span>" : "");
 
   // résultat de la semaine
   const wr = el("week-res");
@@ -2186,8 +2207,9 @@ function resetAll() {
    Coller ici le lien du formulaire publié : https://grist.numerique.gouv.fr/o/docs/forms/…/…
    Personnages et profils fictifs : le bilan complet part, sans aucune donnée sur l'élève.
    Profil saisi par l'élève : rien ne part tant que ENVOI_ELEVES vaut false. À true, l'élève peut envoyer
-   son activité physique de la semaine (mois, zone, tranche d'âge, minutes), jamais son pseudo, son poids,
-   sa taille, son sexe, ses repas ni ses calories. À n'activer qu'après l'accord du groupe santé et du DPO.
+   son activité physique de la semaine (mois, zone, code, tranche d'âge, minutes), jamais son bilan, son poids,
+   sa taille, son sexe, ses repas ni ses calories. À n'activer qu'après l'accord du groupe santé et du DPO,
+   et après avoir ajouté la colonne Tranche_age à la table Bilans.
 ════════════════════════════════ */
 const ENVOI_ELEVES = false;
 const GRIST_FORM_URL = "https://grist.numerique.gouv.fr/o/docs/forms/poxULcoamsM8PHuAdfGCWg/4";
@@ -2209,7 +2231,7 @@ function bilanPayload() {
   const z = AEFE_ZONES.find(x => x.id === S.zone), t = new Date(), p2 = n => String(n).padStart(2, "0");
   if (!role && !fictif) return {
     Date: t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-01",   // le mois seulement
-    Zone: z ? z.nom : "Non précisée", Mode: "Élève", Profil: trancheAge(S.perso.profile.age),
+    Zone: z ? z.nom : "Non précisée", Mode: "Élève", Profil: S.code, Tranche_age: trancheAge(S.perso.profile.age),
     Jours_remplis: w.n, Activite_moderee_min: w.mod, Activite_intense_min: w.int, Version: APP_VERSION
   };
   return {
@@ -2231,14 +2253,17 @@ function renderSendInfo() {
   b.textContent = eleve ? "Envoyer mon activité physique" : "Envoyer le bilan";
   if (eleve && !ENVOI_ELEVES) {
     b.hidden = true;
-    info.innerHTML = "<strong>Ton bilan reste sur cet appareil.</strong> Avec ton propre profil, rien n&#39;est envoyé.";
+    info.innerHTML = "<strong>Ton équilibre énergétique, c'est pour toi.</strong><br>" +
+      "Pour l'instant, rien n'est envoyé : tout reste sur cet appareil.<br>" +
+      "Si le groupe santé de l'AEFE ouvre l'envoi, il recevra uniquement l'activité physique que tu déclares (minutes d'activité modérée et intense, nombre de jours remplis), avec le mois, ta zone, ta tranche d'âge et ton code. Ce sera toujours à toi de choisir.<br>" +
+      "<strong>Jamais envoyé :</strong> ton bilan, ton poids, ta taille, ton sexe, tes repas et tes réponses écrites.";
     return;
   }
   b.hidden = false;
   info.innerHTML = eleve ? "<strong>Avant d'envoyer ton activité physique</strong><br>" +
     "Elle sert au groupe santé de l'AEFE, pour connaître l'activité physique des élèves dans les différentes zones.<br>" +
-    "<strong>Envoyé :</strong> le mois, ta zone, ta tranche d'âge, le nombre de jours remplis et tes minutes d'activité modérée et intense.<br>" +
-    "<strong>Pas envoyé :</strong> ton pseudo, ton âge exact, ton sexe, ton poids, ta taille, tes repas, tes calories et tes réponses écrites.<br>" +
+    "<strong>Envoyé :</strong> le mois, ta zone, ta tranche d'âge, ton code, le nombre de jours remplis et tes minutes d'activité modérée et intense.<br>" +
+    "<strong>Pas envoyé :</strong> ton équilibre énergétique, qui est pour toi, ton âge exact, ton sexe, ton poids, ta taille, tes repas et tes réponses écrites.<br>" +
     "Tu n'es pas obligé de l'envoyer." : "<strong>Avant d'envoyer ce bilan</strong><br>" +
     "Il sert au groupe santé de l'AEFE, pour comprendre comment l'application est utilisée dans les différentes zones.<br>" +
     "<strong>Envoyé :</strong> la date, ta zone, le nom du personnage ou du profil fictif et le résultat de la semaine.<br>" +
@@ -2279,7 +2304,7 @@ initProfileSelects();
 buildCaloriesTable();
 applyMode();
 renderStepNavs();
-if (ENVOI_ELEVES) el("info-eleve").innerHTML = "<strong>Profil saisi par l'élève :</strong> s'il le choisit, seulement le mois, la zone, la tranche d'âge, le nombre de jours remplis et les minutes d'activité.";
+if (ENVOI_ELEVES) el("info-eleve").innerHTML = "<strong>Profil saisi par l'élève :</strong> s'il le choisit, seule l'activité physique déclarée est envoyée (minutes modérées et intenses, jours remplis), avec le mois, la zone, la tranche d'âge et un code tiré au hasard. L'équilibre énergétique reste personnel.";
 if (window.self !== window.top) el("btn-print").hidden = true;   // l'impression n'est pas disponible dans un cadre intégré
 
 </script>
