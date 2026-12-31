@@ -387,30 +387,14 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
     <span class="muted">Lycée Français Anna de Noailles, Bucarest, Roumanie</span>
   </div>
   <details class="teacher">
-    <summary>Espace enseignant : recevoir les bilans dans un Google Sheets</summary>
+    <summary>Espace enseignant : que deviennent les bilans ?</summary>
     <div class="gs-config">
-      <div class="form-group">
-        <label for="gs-url">Adresse du script Google (application web)</label>
-        <input type="text" id="gs-url" placeholder="https://script.google.com/macros/s/..." oninput="saveGsUrl()">
-      </div>
-      <strong>Procédure</strong>
+      <p>Quand un élève clique sur « Envoyer le bilan », l'application ajoute une ligne à un tableau privé, dans Grist, le tableur collaboratif de l'État.
+      Ce tableau est réservé au groupe santé de l'AEFE.</p>
       <ol>
-        <li>Crée un <strong>Google Sheets</strong> vierge, puis ouvre le menu <em>Extensions, Apps Script</em>.</li>
-        <li>Remplace le code par celui-ci :
-<pre>function doGet(e) {
-  var p = e.parameter;
-  if (!p.jour) return ContentService.createTextOutput("Acti Score OK");
-  SpreadsheetApp.getActiveSpreadsheet().getActiveSheet().appendRow([
-    new Date(), p.mode, p.personnage, p.pseudo, p.zone, p.etab,
-    p.age, p.sexe, p.poids, p.taille, p.bmrD,
-    p.jour, p.intake, p.expense, p.balance, p.modMins, p.intMins,
-    p.modifie, p.reponse1, p.reponse2, p.reponse3
-  ]);
-  return ContentService.createTextOutput("OK");
-}</pre>
-        </li>
-        <li>Clique sur <strong>Déployer, Nouveau déploiement</strong>, type <em>Application web</em>, accès <em>Tout le monde</em>.</li>
-        <li>Copie l'adresse de déploiement et colle-la ci-dessus, sur chaque poste d'élève.</li>
+        <li><strong>Ce qui est envoyé (personnages et profils fictifs) :</strong> la date, la zone, le personnage ou le profil fictif choisi, le bilan de la semaine (apports, dépenses, minutes d'activité, niveau).</li>
+        <li><strong>Ce qui n'est jamais envoyé :</strong> le pseudo, les réponses écrites, le détail des repas, l'âge, le poids et la taille.</li>
+        <li id="info-eleve"><strong>Profil saisi par l'élève :</strong> aucun envoi n'est possible, tout reste sur son appareil.</li>
       </ol>
     </div>
   </details>
@@ -419,16 +403,12 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
 <!-- BLOC IDENTITÉ (déplacé dans Profil ou Personnage selon le mode) -->
 <div id="ident-block">
   <div class="form-group">
-    <label for="inp-pseudo">Pseudo <span class="opt">(anonyme : sans ton nom, ton prénom ni ta ville)</span></label>
+    <label for="inp-pseudo">Pseudo <span class="opt">(sans ton nom ni ton prénom ; il reste sur cet appareil)</span></label>
     <input type="text" id="inp-pseudo" placeholder="Exemple : Aigle42" oninput="savePseudo()" maxlength="30" autocomplete="off">
   </div>
   <div class="form-group">
     <label for="sel-zone">Zone AEFE</label>
-    <select id="sel-zone" onchange="filterEtablissements()"><option value="">Choisir la zone</option></select>
-  </div>
-  <div class="form-group">
-    <label for="sel-etab">Établissement</label>
-    <select id="sel-etab" onchange="saveEtab()" disabled><option value="">Choisis d'abord la zone</option></select>
+    <select id="sel-zone" onchange="saveZone()"><option value="">Choisir la zone</option></select>
   </div>
 </div>
 
@@ -641,8 +621,9 @@ details.teacher summary { cursor: pointer; font-weight: 800; color: var(--muted)
     <div class="concl" id="concl" hidden></div>
   </div>
 
+  <div class="card noprint" style="margin-top:18px" id="send-info"></div>
   <div class="row noprint" style="margin-top:18px">
-    <button class="btn btn-green" type="button" onclick="sendWeekData()">Envoyer le bilan aux professeurs</button>
+    <button class="btn btn-green" type="button" id="btn-send" onclick="sendWeekData()">Envoyer le bilan</button>
     <button class="btn btn-outline" type="button" id="btn-print" onclick="window.print()">Imprimer la fiche</button>
     <button class="btn btn-danger" type="button" id="btn-reset" onclick="resetAll()">Tout effacer</button>
   </div>
@@ -1687,7 +1668,7 @@ const emptyDays = () => { const o = {}; DAYS.forEach(d => o[d] = { acts: [], foo
 const CHAR = {}; PERSONNAGES.forEach(p => CHAR[p.id] = p);
 
 let S = {
-  mode: null, pseudo: "", zone: "", etab: "", gsUrl: "",
+  mode: null, pseudo: "", zone: "", sent: {},
   perso: { profile: { age: null, taille: null, poids: null, sexe: null }, days: emptyDays(), day: "Lundi", rep: ["", "", ""] },
   role: { id: null, chars: {} }
 };
@@ -1695,7 +1676,7 @@ const UI = { section: "accueil", addTab: "acts", meal: 0, cat: 0 };
 let JR = { acts: [], foods: [] };   // lignes affichées dans le journal du jour
 
 function migrateV3(o) {
-  S.pseudo = o.pseudo || ""; S.zone = o.zone || ""; S.etab = o.etab || ""; S.gsUrl = o.gsUrl || "";
+  S.pseudo = o.pseudo || ""; S.zone = o.zone || "";
   if (o.profile) S.perso.profile = { age: o.profile.age || null, taille: o.profile.taille || null, poids: o.profile.poids || null, sexe: o.profile.sexe || null };
   DAYS.forEach(d => {
     const od = o.days && o.days[d]; if (!od) return;
@@ -1719,6 +1700,8 @@ function load() {
   if (!S.role || !S.role.chars) S.role = { id: null, chars: {} };
   if (S.role.id && !CHAR[S.role.id]) S.role.id = null;
   if (S.mode !== "perso" && S.mode !== "role") S.mode = null;
+  if (!S.sent) S.sent = {};
+  delete S.etab; delete S.gsUrl;   // données des versions précédentes, plus utilisées
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
 
@@ -1846,29 +1829,12 @@ function renderStepNavs() {
    IDENTITÉ : pseudo, zone, établissement
 ════════════════════════════════ */
 function savePseudo() { S.pseudo = el("inp-pseudo").value.trim(); save(); el("who").textContent = S.pseudo; syncHead(); }
-function saveGsUrl() { S.gsUrl = el("gs-url").value.trim(); save(); }
 function initZoneDropdown() {
   const sel = el("sel-zone");
   AEFE_ZONES.forEach(z => sel.add(new Option(z.nom, z.id)));
-  if (S.zone) { sel.value = S.zone; fillEtabs(); el("sel-etab").value = S.etab || ""; }
+  if (S.zone) sel.value = S.zone;
 }
-function fillEtabs() {
-  const selE = el("sel-etab"), zoneId = el("sel-zone").value;
-  selE.innerHTML = "";
-  if (!zoneId) { selE.disabled = true; selE.add(new Option("Choisis d'abord la zone", "")); return; }
-  selE.disabled = false;
-  selE.add(new Option("Choisir l'établissement", ""));
-  const byPays = {};
-  AEFE_ETABLISSEMENTS.filter(e => e.zone === zoneId).forEach(e => { (byPays[e.pays] = byPays[e.pays] || []).push(e.nom); });
-  Object.keys(byPays).sort((a, b) => a.localeCompare(b, "fr")).forEach(pays => {
-    const grp = document.createElement("optgroup"); grp.label = pays;
-    byPays[pays].sort((a, b) => a.localeCompare(b, "fr")).forEach(nom => grp.appendChild(new Option(nom, nom)));
-    selE.appendChild(grp);
-  });
-  selE.add(new Option("Mon établissement n'est pas dans la liste", "Autre établissement"));
-}
-function filterEtablissements() { S.zone = el("sel-zone").value; S.etab = ""; save(); fillEtabs(); }
-function saveEtab() { S.etab = el("sel-etab").value; save(); }
+function saveZone() { S.zone = el("sel-zone").value; save(); }
 
 /* ════════════════════════════════
    PROFIL (mode personnel) : Schofield avant 18 ans, Mifflin-St Jeor ensuite
@@ -1887,7 +1853,7 @@ function initProfileSelects() {
   const pr = S.perso.profile;
   if (S.perso.fictif) { fx.value = S.perso.fictif; showGout(); }
   if (pr.age) age.value = pr.age; if (pr.taille) tai.value = pr.taille; if (pr.poids) poi.value = pr.poids; if (pr.sexe) el("sel-sexe").value = pr.sexe;
-  el("inp-pseudo").value = S.pseudo || ""; el("gs-url").value = S.gsUrl || "";
+  el("inp-pseudo").value = S.pseudo || "";
   showBMR();
 }
 function pickFictif(id) {
@@ -2144,7 +2110,7 @@ function renderRecap() {
   const role = c.kind === "role", bmr = c.bmr || { d: 0, h: 0 }, w = weekTotals(c.st.days, bmr);
   el("recap-title").textContent = role ? "Bilan de la semaine " + de(c.p.nom) : "Bilan de ma semaine";
   el("idrow").innerHTML = (role ? '<span class="pill">Personnage : ' + c.p.nom + ", " + c.p.age + " ans, " + c.p.profil.toLowerCase() + "</span>" : '<span class="pill">Mode personnel</span>') +
-    (S.pseudo ? '<span class="pill alt">' + esc(S.pseudo) + "</span>" : "") + (S.etab ? '<span class="pill alt">' + esc(S.etab) + "</span>" : "");
+    (S.pseudo ? '<span class="pill alt">' + esc(S.pseudo) + "</span>" : "");
 
   // résultat de la semaine
   const wr = el("week-res");
@@ -2188,7 +2154,7 @@ function renderRecap() {
   if (role) { syncConclBtn(); if (c.st.concl) showConcl(); }
 
   el("btn-reset").textContent = role ? "Recommencer avec " + c.p.nom : "Effacer ma semaine";
-  el("week-send-status").textContent = "";
+  renderSendInfo();
 }
 function saveRep(i, v) { const c = cx(); if (!c) return; c.st.rep[i] = v; save(); if (c.kind === "role") syncConclBtn(); }
 function syncConclBtn() {
@@ -2216,30 +2182,92 @@ function resetAll() {
 }
 
 /* ════════════════════════════════
-   ENVOI AUX PROFESSEURS (Google Sheets)
+   ENVOI DES BILANS (Grist, tableur collaboratif de l'État)
+   Coller ici le lien du formulaire publié : https://grist.numerique.gouv.fr/o/docs/forms/…/…
+   Personnages et profils fictifs : le bilan complet part, sans aucune donnée sur l'élève.
+   Profil saisi par l'élève : rien ne part tant que ENVOI_ELEVES vaut false. À true, l'élève peut envoyer
+   son activité physique de la semaine (mois, zone, tranche d'âge, minutes), jamais son pseudo, son poids,
+   sa taille, son sexe, ses repas ni ses calories. À n'activer qu'après l'accord du groupe santé et du DPO.
 ════════════════════════════════ */
-async function sendToGS(payload, statusEl) {
-  if (!S.gsUrl) { statusEl.className = "gs-status err noprint"; statusEl.textContent = "L'envoi n'est pas configuré sur ce poste. Demande à ton professeur (Accueil, espace enseignant)."; return; }
-  statusEl.className = "gs-status send noprint"; statusEl.textContent = "Envoi en cours…";
-  try {
-    await fetch(S.gsUrl + "?" + new URLSearchParams(payload).toString(), { method: "GET", mode: "no-cors" });
-    statusEl.className = "gs-status ok noprint"; statusEl.textContent = "Bilan envoyé aux professeurs.";
-  } catch (err) {
-    statusEl.className = "gs-status err noprint"; statusEl.textContent = "L'envoi a échoué. Vérifie la connexion ou l'adresse du script Google.";
-  }
+const ENVOI_ELEVES = false;
+const GRIST_FORM_URL = "https://grist.numerique.gouv.fr/o/docs/forms/poxULcoamsM8PHuAdfGCWg/4";
+const GRIST_TABLE = "Bilans";
+const APP_VERSION = "2027-01";
+const NIVEAUX = ["Très bon équilibre", "Équilibre satisfaisant", "Équilibre fragile", "Déséquilibre préoccupant"];
+
+function gristEndpoint() {
+  const m = GRIST_FORM_URL.match(/^(https?:\/\/.+?)\/forms\/([^\/?#]+)/);
+  return m ? m[1] + "/api/s/" + m[2] + "/tables/" + GRIST_TABLE + "/records?utm_source=grist-forms" : "";
 }
-function sendWeekData() {
-  const c = cx(); if (!c) return;
-  const role = c.kind === "role", bmr = c.bmr || { d: 0, h: 0 }, w = weekTotals(c.st.days, bmr), pr = role ? c.p : S.perso.profile;
-  sendToGS({
-    mode: role ? "personnage" : "personnel", personnage: role ? c.p.nom : "",
-    pseudo: S.pseudo || "Anonyme", zone: S.zone || "", etab: S.etab || "",
-    age: pr.age || "", sexe: pr.sexe || "", poids: pr.poids || "", taille: pr.taille || "", bmrD: bmr.d,
-    jour: "SEMAINE COMPLÈTE", intake: w.intake, expense: w.expense, balance: w.bal, modMins: w.mod, intMins: w.int,
-    modifie: role ? (c.st.edited ? "oui" : "non") : "",
-    reponse1: c.st.rep[0] || "", reponse2: c.st.rep[1] || "", reponse3: c.st.rep[2] || "",
-    detail: JSON.stringify(w.rows.map(r => ({ jour: r.jour, intake: r.intake, expense: r.expense, balance: r.balance, modMins: r.modMins, intMins: r.intMins })))
-  }, el("week-send-status"));
+const trancheAge = a => a <= 10 ? "10 ans et moins" : a <= 14 ? "11-14 ans" : a <= 17 ? "15-17 ans" : "18 ans et plus";
+/* La ligne à envoyer, ou null si rien ne doit partir ou si la semaine est vide */
+function bilanPayload() {
+  const c = cx(); if (!c || !c.bmr) return null;
+  const role = c.kind === "role", fictif = role ? null : PROFILS_FICTIFS.find(p => p.id === S.perso.fictif);
+  if (!role && !fictif && !ENVOI_ELEVES) return null;
+  const w = weekTotals(c.st.days, c.bmr); if (!w.n) return null;
+  const z = AEFE_ZONES.find(x => x.id === S.zone), t = new Date(), p2 = n => String(n).padStart(2, "0");
+  if (!role && !fictif) return {
+    Date: t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-01",   // le mois seulement
+    Zone: z ? z.nom : "Non précisée", Mode: "Élève", Profil: trancheAge(S.perso.profile.age),
+    Jours_remplis: w.n, Activite_moderee_min: w.mod, Activite_intense_min: w.int, Version: APP_VERSION
+  };
+  return {
+    Date: t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()),
+    Zone: z ? z.nom : "Non précisée",
+    Mode: role ? "Personnage" : "Profil fictif", Profil: role ? c.p.nom : fictif.nom,
+    Bilan_kcal: w.bal, Niveau: NIVEAUX[verdict(w.bal).i], Jours_remplis: w.n,
+    Apports_kcal: w.intake, Depenses_kcal: w.expense, Activite_moderee_min: w.mod, Activite_intense_min: w.int,
+    Semaine_modifiee: role ? (c.st.edited ? "Oui" : "Non") : "Sans objet", Version: APP_VERSION
+  };
+}
+const bilanKey = p => p.Mode + "/" + p.Profil;
+const bilanSig = p => JSON.stringify(Object.assign({}, p, { Date: "" }));
+function sendStatus(cls, msg) { const s = el("week-send-status"); s.className = "gs-status noprint " + cls; s.textContent = msg; }
+function renderSendInfo() {
+  const c = cx(), b = el("btn-send"), info = el("send-info"), p = bilanPayload();
+  sendStatus("", "");
+  const eleve = c && c.kind === "perso" && !S.perso.fictif;
+  b.textContent = eleve ? "Envoyer mon activité physique" : "Envoyer le bilan";
+  if (eleve && !ENVOI_ELEVES) {
+    b.hidden = true;
+    info.innerHTML = "<strong>Ton bilan reste sur cet appareil.</strong> Avec ton propre profil, rien n&#39;est envoyé.";
+    return;
+  }
+  b.hidden = false;
+  info.innerHTML = eleve ? "<strong>Avant d'envoyer ton activité physique</strong><br>" +
+    "Elle sert au groupe santé de l'AEFE, pour connaître l'activité physique des élèves dans les différentes zones.<br>" +
+    "<strong>Envoyé :</strong> le mois, ta zone, ta tranche d'âge, le nombre de jours remplis et tes minutes d'activité modérée et intense.<br>" +
+    "<strong>Pas envoyé :</strong> ton pseudo, ton âge exact, ton sexe, ton poids, ta taille, tes repas, tes calories et tes réponses écrites.<br>" +
+    "Tu n'es pas obligé de l'envoyer." : "<strong>Avant d'envoyer ce bilan</strong><br>" +
+    "Il sert au groupe santé de l'AEFE, pour comprendre comment l'application est utilisée dans les différentes zones.<br>" +
+    "<strong>Envoyé :</strong> la date, ta zone, le nom du personnage ou du profil fictif et le résultat de la semaine.<br>" +
+    "<strong>Pas envoyé :</strong> ton pseudo, tes réponses écrites et le détail des repas.<br>" +
+    "Tu n'es pas obligé d'envoyer le bilan.";
+  const done = p && S.sent[bilanKey(p)] === bilanSig(p);
+  b.disabled = !p || done;
+  if (done) sendStatus("ok", "Ce bilan a déjà été envoyé.");
+  else if (!p) sendStatus("", "Remplis au moins un jour pour pouvoir envoyer le bilan.");
+}
+async function sendWeekData() {
+  const p = bilanPayload(), url = gristEndpoint(), b = el("btn-send");
+  if (!p) return;
+  if (!url) { sendStatus("err", "L'envoi des bilans n'est pas encore ouvert."); return; }
+  b.disabled = true; sendStatus("send", "Envoi en cours…");
+  try {
+    const r = await fetch(url, {
+      method: "POST", credentials: "omit",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+      body: JSON.stringify({ records: [{ fields: p }] })
+    });
+    const j = r.ok ? await r.json() : null;
+    if (!j || !j.records || !j.records[0] || !j.records[0].id) throw new Error("refus");
+    S.sent[bilanKey(p)] = bilanSig(p); save();
+    sendStatus("ok", "Bilan bien reçu. Merci !");
+  } catch (err) {
+    b.disabled = false;
+    sendStatus("err", "Le bilan n'a pas été reçu. Vérifie la connexion, puis réessaie.");
+  }
 }
 
 /* ════════════════════════════════
@@ -2251,6 +2279,7 @@ initProfileSelects();
 buildCaloriesTable();
 applyMode();
 renderStepNavs();
+if (ENVOI_ELEVES) el("info-eleve").innerHTML = "<strong>Profil saisi par l'élève :</strong> s'il le choisit, seulement le mois, la zone, la tranche d'âge, le nombre de jours remplis et les minutes d'activité.";
 if (window.self !== window.top) el("btn-print").hidden = true;   // l'impression n'est pas disponible dans un cadre intégré
 
 </script>
